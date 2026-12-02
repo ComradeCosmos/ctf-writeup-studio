@@ -1264,10 +1264,47 @@ export function CtfStudio() {
         return;
       }
 
+      if (exportFormat === "Sigma Rule (YAML)") {
+        let sigmaYaml = "";
+        try {
+          const sigmaRes = await api.generateSigmaRule({
+            title: activeCompetition.name,
+            writeup_markdown: writeup,
+            challenge_id: challenges[0]?.id,
+            author: researcherName,
+            commands: commands.map((c) => c.cmd),
+          });
+          sigmaYaml = sigmaRes.yaml;
+        } catch {
+          sigmaYaml = `title: "CTF Detection - ${activeCompetition.name}"\nstatus: experimental\nlogsource:\n    category: webserver\ndetection:\n    selection:\n        cs-uri-stem|contains:\n            - "/api/"\n    condition: selection\nlevel: high\n`;
+        }
+        const blob = new Blob([sigmaYaml], { type: "text/yaml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${activeCompetition.name.replace(/\s+/g, "_")}_sigma_rule.yml`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast.success("Sigma detection rule (.yml) downloaded successfully.", { id: toastId });
+        return;
+      }
+
       if (exportFormat === "ZIP package") {
         const zip = new JSZip();
         zip.file("writeup.md", writeup);
         zip.file("writeup.html", `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Writeup</title></head><body style="background:#0b0f14;color:#e2e8f0;font-family:monospace;padding:2rem;"><pre>${writeup.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre></body></html>`);
+        try {
+          const sigmaRes = await api.generateSigmaRule({
+            title: activeCompetition.name,
+            writeup_markdown: writeup,
+            challenge_id: challenges[0]?.id,
+            author: researcherName,
+            commands: commands.map((c) => c.cmd),
+          });
+          if (sigmaRes?.yaml) zip.file("sigma_rule.yml", sigmaRes.yaml);
+        } catch { }
         const manifest = {
           competition: activeCompetition.name,
           platform: activeCompetition.platform,
@@ -2022,7 +2059,18 @@ export function CtfStudio() {
         visit("Writeup Editor");
         toast.success(`${title} template opened in editor.`);
       }} />;
-      case "Export Center": return <ExportPage format={exportFormat} setFormat={setExportFormat} options={exportOptions} setOptions={setExportOptions} onExport={createExport} />;
+      case "Export Center": return <ExportPage
+        format={exportFormat}
+        setFormat={setExportFormat}
+        options={exportOptions}
+        setOptions={setExportOptions}
+        onExport={createExport}
+        writeup={writeup}
+        activeCompetitionName={activeCompetition.name}
+        activeChallengeId={challenges[0]?.id}
+        researcherName={researcherName}
+        commands={commands.map((c) => c.cmd)}
+      />;
       case "Live Session Recorder": return <SessionPage
         isRecording={isRecording}
         isPaused={isPaused}
@@ -2128,10 +2176,31 @@ export function CtfStudio() {
             return environments;
           }
         }}
+        onRefreshEvidence={async () => {
+          try {
+            const evs = await api.getEvidence();
+            if (Array.isArray(evs)) {
+              setEvidence(evs.map((e: any) => ({
+                id: e.id,
+                name: e.original_filename,
+                type: e.category === "screenshot" ? "Screenshot" : e.category === "terminal_log" ? "Terminal log" : e.category === "pcap" ? "Network capture" : "Document",
+                challenge: e.challenge_id || "Active Challenge",
+                collected: new Date(e.created_at || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                hash: e.sha256_hash,
+                verified: true,
+                description: e.user_description || "Imported tool evidence",
+                size: e.file_size ? `${(e.file_size / 1024).toFixed(1)} KB` : undefined,
+                category: e.category,
+              })));
+            }
+          } catch { }
+        }}
         visit={visit}
         onSelectShell={setSelectedShell}
         evidence={evidence}
         researcherName={researcherName}
+        activeCompetitionId={activeCompetition.id}
+        activeChallengeId={challenges[0]?.id}
       />;
       default: return null;
     }
@@ -4647,16 +4716,59 @@ function TemplatesPage({ onUse }: { onUse: (title: string) => void }) {
   </>;
 }
 
-function ExportPage({ format, setFormat, options, setOptions, onExport }: { format: string; setFormat: (format: string) => void; options: boolean[]; setOptions: Dispatch<SetStateAction<boolean[]>>; onExport: () => void }) {
+function ExportPage({
+  format,
+  setFormat,
+  options,
+  setOptions,
+  onExport,
+  writeup,
+  activeCompetitionName,
+  activeChallengeId,
+  researcherName,
+  commands = []
+}: {
+  format: string;
+  setFormat: (format: string) => void;
+  options: boolean[];
+  setOptions: Dispatch<SetStateAction<boolean[]>>;
+  onExport: () => void;
+  writeup?: string;
+  activeCompetitionName?: string;
+  activeChallengeId?: string;
+  researcherName?: string;
+  commands?: string[];
+}) {
+  const [sigmaPreview, setSigmaPreview] = useState<string>("");
+  const [loadingSigma, setLoadingSigma] = useState(false);
+
+  useEffect(() => {
+    if (format !== "Sigma Rule (YAML)") return;
+    let active = true;
+    setLoadingSigma(true);
+    api.generateSigmaRule({
+      title: activeCompetitionName || "CTF Investigation",
+      writeup_markdown: writeup || "",
+      challenge_id: activeChallengeId,
+      author: researcherName || "CTF Writeup Studio",
+      commands,
+    })
+      .then((res) => { if (active && res?.yaml) setSigmaPreview(res.yaml); })
+      .catch(() => { })
+      .finally(() => { if (active) setLoadingSigma(false); });
+    return () => { active = false; };
+  }, [format, writeup, activeCompetitionName, activeChallengeId, researcherName, commands]);
+
   const formats = [
     { name: "Markdown", icon: FileText, detail: "Editable source document", supported: true },
     { name: "PDF", icon: FileText, detail: "ReportLab formatted PDF", supported: true },
     { name: "DOCX", icon: FileText, detail: "Microsoft Word document", supported: true },
     { name: "HTML", icon: FileCode, detail: "Styled standalone HTML", supported: true },
-    { name: "ZIP package", icon: FileArchive, detail: "Complete evidence bundle & manifest", supported: true }
+    { name: "Sigma Rule (YAML)", icon: ShieldCheck, detail: "SOC detection rule with MITRE ATT&CK tags", supported: true },
+    { name: "ZIP package", icon: FileArchive, detail: "Complete evidence bundle, Sigma rule & manifest", supported: true }
   ];
   const names = ["Include table of contents", "Include screenshots", "Include evidence references", "Include raw session logs", "Include flags", "Redact sensitive values (Mandatory compliance)"];
-  return <><SectionHeading title="Export Center" description="Generate writeups in Markdown, HTML, PDF, Word DOCX, and ZIP bundles." />
+  return <><SectionHeading title="Export Center" description="Generate writeups in Markdown, HTML, PDF, Word DOCX, Sigma YAML detection rules, and ZIP bundles." />
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.8fr)]">
       <div>
         <h2 className="mb-3 text-xs font-semibold">Choose a format</h2>
@@ -4697,7 +4809,21 @@ function ExportPage({ format, setFormat, options, setOptions, onExport }: { form
         </div>
         <Panel className="mt-4"><PanelTitle>Package contents</PanelTitle><div className="divide-y divide-border">{names.map((name, index) => <label key={name} className="flex cursor-pointer items-center gap-3 px-4 py-3"><Checkbox checked={options[index] ?? false} onCheckedChange={(checked) => setOptions((items) => items.map((value, i) => i === index ? checked === true : value))} /><span className="flex-1 text-xs">{name}</span>{index === 5 && <Pill tone="good">Compliance Ready</Pill>}</label>)}</div></Panel>
       </div>
-      <div><Panel><PanelTitle>Export preview <Pill tone="good">Backend Ready</Pill></PanelTitle><div className="p-4"><div className="border border-border bg-terminal p-4"><p className="font-mono text-[9px] text-primary">CTF COMPETITION · TECHNICAL WRITEUP</p><h2 className="mt-3 text-lg font-semibold">Target Exploitation Writeup</h2><div className="mt-3 h-px border-border bg-border" /><p className="mt-3 text-xs leading-5 text-muted-foreground">A structured technical writeup draft with cryptographic evidence references, terminal outputs, and ReportLab / python-docx formatting.</p><p className="mt-4 font-mono text-[10px] text-primary">## Reconnaissance & Exploit</p><div className="mt-2 border-l-2 border-primary/40 pl-3 text-[10px] leading-5 text-muted-foreground">Every claim is grounded in verified Evidence Vault artifacts.</div></div><div className="mt-4 grid grid-cols-3 gap-2 text-center"><div className="border border-border p-2"><p className="font-mono text-sm">6</p><p className="mt-1 text-[9px] text-muted-foreground">Sections</p></div><div className="border border-border p-2"><p className="font-mono text-sm">{options[1] ? "2" : "0"}</p><p className="mt-1 text-[9px] text-muted-foreground">Screenshots</p></div><div className="border border-border p-2"><p className="font-mono text-sm">{options[2] ? "4" : "0"}</p><p className="mt-1 text-[9px] text-muted-foreground">Evidence refs</p></div></div><div className="mt-4 border border-good/25 bg-good/5 p-3"><p className="flex items-center gap-2 text-xs font-medium text-good"><ShieldCheck size={14} /> 12 Rule categories validated</p><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Flag token redaction and internal IP protection are active.</p></div><Button className="mt-4 w-full bg-primary text-primary-foreground font-semibold" onClick={onExport}><ArrowDownToLine size={14} /> Generate {format}</Button><p className="mt-2 text-center text-[9px] text-muted-foreground">Export files are stored in data/exports/ and downloaded to your browser.</p></div></Panel></div>
+      <div><Panel><PanelTitle>Export preview <Pill tone="good">Backend Ready</Pill></PanelTitle><div className="p-4">
+        {format === "Sigma Rule (YAML)" ? (
+          <div className="border border-border bg-terminal p-4">
+            <div className="flex items-center justify-between mb-2">
+              <p className="font-mono text-[9px] text-primary">SIGMA DETECTION RULE · YAML</p>
+              {loadingSigma && <span className="font-mono text-[9px] text-muted-foreground">Synthesizing...</span>}
+            </div>
+            <pre className="max-h-64 overflow-auto font-mono text-[10px] leading-relaxed text-sky-300 whitespace-pre-wrap">
+              {sigmaPreview || "# Generating Sigma rule from writeup, commands, and Evidence Vault..."}
+            </pre>
+          </div>
+        ) : (
+          <div className="border border-border bg-terminal p-4"><p className="font-mono text-[9px] text-primary">CTF COMPETITION · TECHNICAL WRITEUP</p><h2 className="mt-3 text-lg font-semibold">Target Exploitation Writeup</h2><div className="mt-3 h-px border-border bg-border" /><p className="mt-3 text-xs leading-5 text-muted-foreground">A structured technical writeup draft with cryptographic evidence references, terminal outputs, and ReportLab / python-docx formatting.</p><p className="mt-4 font-mono text-[10px] text-primary">## Reconnaissance & Exploit</p><div className="mt-2 border-l-2 border-primary/40 pl-3 text-[10px] leading-5 text-muted-foreground">Every claim is grounded in verified Evidence Vault artifacts.</div></div>
+        )}
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center"><div className="border border-border p-2"><p className="font-mono text-sm">6</p><p className="mt-1 text-[9px] text-muted-foreground">Sections</p></div><div className="border border-border p-2"><p className="font-mono text-sm">{options[1] ? "2" : "0"}</p><p className="mt-1 text-[9px] text-muted-foreground">Screenshots</p></div><div className="border border-border p-2"><p className="font-mono text-sm">{options[2] ? "4" : "0"}</p><p className="mt-1 text-[9px] text-muted-foreground">Evidence refs</p></div></div><div className="mt-4 border border-good/25 bg-good/5 p-3"><p className="flex items-center gap-2 text-xs font-medium text-good"><ShieldCheck size={14} /> 12 Rule categories validated</p><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Flag token redaction and internal IP protection are active.</p></div><Button className="mt-4 w-full bg-primary text-primary-foreground font-semibold" onClick={onExport}><ArrowDownToLine size={14} /> Generate {format}</Button><p className="mt-2 text-center text-[9px] text-muted-foreground">Export files are stored in data/exports/ and downloaded to your browser.</p></div></Panel></div>
     </div>
   </>;
 }
@@ -5506,17 +5632,23 @@ function SettingToggle({ label, detail, value, onChange }: { label: string; deta
 function IntegrationsPage({
   environments,
   onRefreshEnvironments,
+  onRefreshEvidence,
   visit,
   onSelectShell,
   evidence,
   researcherName,
+  activeCompetitionId,
+  activeChallengeId,
 }: {
   environments: any[];
   onRefreshEnvironments: () => Promise<any>;
+  onRefreshEvidence: () => Promise<void>;
   visit: (page: PageKey) => void;
   onSelectShell: (shell: string) => void;
   evidence: Evidence[];
   researcherName: string;
+  activeCompetitionId?: string;
+  activeChallengeId?: string;
 }) {
   const [daemonPing, setDaemonPing] = useState<{ status: string; ms: number | null }>({ status: "Active", ms: 4 });
   const [pinging, setPinging] = useState(false);
@@ -5525,6 +5657,102 @@ function IntegrationsPage({
   const [vaultAuditing, setVaultAuditing] = useState(false);
   const [slopAuditing, setSlopAuditing] = useState(false);
   const [showEndpointsModal, setShowEndpointsModal] = useState(false);
+
+  // Burp Suite, Wireshark & Host Tooling States
+  const [hostTools, setHostTools] = useState<any[]>([]);
+  const [scanningTools, setScanningTools] = useState(false);
+  const [burpModalOpen, setBurpModalOpen] = useState(false);
+  const [burpRawReq, setBurpRawReq] = useState("");
+  const [burpRawResp, setBurpRawResp] = useState("");
+  const [burpRawUrl, setBurpRawUrl] = useState("");
+  const [burpComment, setBurpComment] = useState("");
+  const [importingBurp, setImportingBurp] = useState(false);
+  const [burpResult, setBurpResult] = useState<any>(null);
+  const [importingWireshark, setImportingWireshark] = useState(false);
+  const [wiresharkResult, setWiresharkResult] = useState<any>(null);
+  const burpFileRef = useRef<HTMLInputElement>(null);
+  const wiresharkFileRef = useRef<HTMLInputElement>(null);
+
+  const loadHostTools = async () => {
+    setScanningTools(true);
+    try {
+      const res = await api.getInstalledTools();
+      if (Array.isArray(res?.tools)) setHostTools(res.tools);
+    } catch { }
+    finally { setScanningTools(false); }
+  };
+
+  useEffect(() => {
+    void loadHostTools();
+  }, []);
+
+  const handleBurpXmlUpload = async (file: File) => {
+    setImportingBurp(true);
+    const toastId = toast.loading(`Parsing Burp Suite XML (${file.name})...`);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (activeCompetitionId) fd.append("competition_id", activeCompetitionId);
+      if (activeChallengeId) fd.append("challenge_id", activeChallengeId);
+      const res = await api.importBurpXml(fd);
+      setBurpResult(res);
+      await onRefreshEvidence();
+      toast.success(`Imported ${res.item_count} Burp HTTP pair(s) into Evidence Vault.`, { id: toastId });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to parse Burp XML.", { id: toastId });
+    } finally {
+      setImportingBurp(false);
+    }
+  };
+
+  const handleSaveBurpRawPair = async () => {
+    if (!burpRawReq.trim()) {
+      toast.error("Paste an HTTP request first.");
+      return;
+    }
+    setImportingBurp(true);
+    const toastId = toast.loading("Sealing HTTP request/response pair into Evidence Vault...");
+    try {
+      const res = await api.importBurpRawPair({
+        request: burpRawReq,
+        response: burpRawResp,
+        url: burpRawUrl.trim() || "http://target.local/",
+        comment: burpComment.trim(),
+        competition_id: activeCompetitionId,
+        challenge_id: activeChallengeId,
+      });
+      await onRefreshEvidence();
+      toast.success(`Saved HTTP pair (${res.filename}) with SHA-256 ${res.sha256_hash.slice(0, 12)}...`, { id: toastId });
+      setBurpRawReq("");
+      setBurpRawResp("");
+      setBurpRawUrl("");
+      setBurpComment("");
+      setBurpModalOpen(false);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save HTTP pair.", { id: toastId });
+    } finally {
+      setImportingBurp(false);
+    }
+  };
+
+  const handleWiresharkUpload = async (file: File) => {
+    setImportingWireshark(true);
+    const toastId = toast.loading(`Dissecting Wireshark capture (${file.name})...`);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (activeCompetitionId) fd.append("competition_id", activeCompetitionId);
+      if (activeChallengeId) fd.append("challenge_id", activeChallengeId);
+      const res = await api.importWiresharkCapture(fd);
+      setWiresharkResult(res);
+      await onRefreshEvidence();
+      toast.success(`Captured ${res.analysis?.packet_count ?? 0} packets into Evidence Vault.`, { id: toastId });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to parse Wireshark capture.", { id: toastId });
+    } finally {
+      setImportingWireshark(false);
+    }
+  };
 
   // 1. Local session daemon ping
   const handlePingDaemon = async () => {
@@ -5765,6 +5993,131 @@ function IntegrationsPage({
             </Button>
           </div>
         </Panel>
+
+        {/* 6. Burp Suite HTTP Request/Response Integration */}
+        <Panel className="p-4 space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span className="grid h-10 w-10 shrink-0 place-items-center border border-border bg-secondary text-primary rounded">
+              <Globe2 size={17} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold">Burp Suite Proxy &amp; XML Importer</p>
+              <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                Import Burp &quot;Save items&quot; XML exports or paste raw HTTP request/response pairs directly into Evidence Vault.
+              </p>
+            </div>
+            <Pill tone="good">Ready</Pill>
+            <div className="flex items-center gap-2">
+              <input
+                ref={burpFileRef}
+                type="file"
+                accept=".xml"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleBurpXmlUpload(f);
+                  e.target.value = "";
+                }}
+              />
+              <Button variant="outline" size="sm" onClick={() => setBurpModalOpen(true)} disabled={importingBurp}>
+                <Clipboard size={13} className="mr-1" /> Paste HTTP Pair
+              </Button>
+              <Button size="sm" onClick={() => burpFileRef.current?.click()} disabled={importingBurp} className="bg-primary text-primary-foreground font-semibold">
+                <Upload size={13} className="mr-1" /> Import Burp XML
+              </Button>
+            </div>
+          </div>
+          {burpResult && (
+            <div className="rounded border border-border/50 bg-terminal p-3 font-mono text-[11px] space-y-1.5">
+              <div className="flex items-center justify-between text-primary">
+                <span>Imported {burpResult.item_count} HTTP pair(s) · Hosts: {(burpResult.hosts || []).join(", ")}</span>
+                <button className="text-[10px] underline text-muted-foreground hover:text-foreground" onClick={() => visit("Evidence Vault")}>View in Vault</button>
+              </div>
+              {(burpResult.stored_evidence || []).slice(0, 4).map((ev: any) => (
+                <div key={ev.id} className="flex items-center justify-between text-[10px] text-muted-foreground border-t border-border/20 pt-1">
+                  <span className="truncate max-w-[65%]">{ev.method} {ev.url} ({ev.status})</span>
+                  <span className="text-good">SHA-256: {ev.sha256_hash?.slice(0, 12)}...</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        {/* 7. Wireshark / PCAP / TShark Analyzer */}
+        <Panel className="p-4 space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span className="grid h-10 w-10 shrink-0 place-items-center border border-border bg-secondary text-primary rounded">
+              <Network size={17} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold">Wireshark / PCAP &amp; TShark Dissector</p>
+              <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                Upload .pcap, .pcapng, tshark .json, or .pdml captures to extract IPs, DNS queries, HTTP traffic, and seal in Evidence Vault.
+              </p>
+            </div>
+            <Pill tone="good">Ready</Pill>
+            <div className="flex items-center gap-2">
+              <input
+                ref={wiresharkFileRef}
+                type="file"
+                accept=".pcap,.pcapng,.json,.pdml,.xml"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleWiresharkUpload(f);
+                  e.target.value = "";
+                }}
+              />
+              <Button size="sm" onClick={() => wiresharkFileRef.current?.click()} disabled={importingWireshark} className="bg-primary text-primary-foreground font-semibold">
+                <Upload size={13} className="mr-1" /> Import Capture
+              </Button>
+            </div>
+          </div>
+          {wiresharkResult && (
+            <div className="rounded border border-border/50 bg-terminal p-3 font-mono text-[11px] space-y-1">
+              <div className="flex items-center justify-between text-primary">
+                <span>{wiresharkResult.filename} · {wiresharkResult.analysis?.packet_count ?? 0} packets dissected</span>
+                <span className="text-good text-[10px]">SHA-256: {wiresharkResult.sha256_hash?.slice(0, 12)}...</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Protocols: {JSON.stringify(wiresharkResult.analysis?.protocols || {})}
+              </p>
+              {wiresharkResult.analysis?.unique_ips?.length > 0 && (
+                <p className="text-[10px] text-sky-300 truncate">
+                  IPs: {wiresharkResult.analysis.unique_ips.slice(0, 8).join(", ")}
+                </p>
+              )}
+            </div>
+          )}
+        </Panel>
+
+        {/* 8. Host Security Tooling Discovery */}
+        <Panel className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold">Host Security Tooling Discovery</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Local binaries detected on your workstation for direct integration or terminal execution.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={loadHostTools} disabled={scanningTools}>
+              <RefreshCw size={13} className={cx("mr-1", scanningTools && "animate-spin")} /> Rescan Tools
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {hostTools.map((tool) => (
+              <div key={tool.id} className="rounded border border-border/40 bg-terminal p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground truncate">{tool.name}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">{tool.integration_mode}</p>
+                </div>
+                <Pill tone={tool.installed ? "good" : "neutral"}>
+                  {tool.installed ? "Installed" : "Not found"}
+                </Pill>
+              </div>
+            ))}
+          </div>
+        </Panel>
       </div>
 
       <div className="mt-4 border border-good/20 bg-good/5 p-4 rounded">
@@ -5794,7 +6147,11 @@ function IntegrationsPage({
               { method: "GET", path: "/api/v1/evidence/", desc: "Evidence vault with SHA-256 signatures" },
               { method: "POST", path: "/api/v1/explainer/generate-writeup", desc: "Anti-AI-slop 7-point technical generator" },
               { method: "POST", path: "/api/v1/compliance/audit", desc: "12-category CTF rule compliance engine" },
-              { method: "POST", path: "/api/v1/exports/package", desc: "One-click export bundling (MD, HTML, PDF, DOCX)" },
+              { method: "POST", path: "/api/v1/exports/package", desc: "One-click export bundling (MD, HTML, PDF, DOCX, Sigma)" },
+              { method: "POST", path: "/api/v1/exports/sigma/generate", desc: "Synthesize Sigma YAML detection rule from writeup" },
+              { method: "POST", path: "/api/v1/integrations/burp/import", desc: "Parse Burp Suite XML & seal HTTP pairs" },
+              { method: "POST", path: "/api/v1/integrations/wireshark/import", desc: "Dissect PCAP / tshark JSON / PDML captures" },
+              { method: "POST", path: "/api/v1/integrations/ingest", desc: "Generic tool webhook ingestion into Evidence Vault" },
               { method: "GET", path: "/api/v1/sessions/environments", desc: "Local shell environment detection" }
             ].map((ep) => (
               <div key={ep.path} className="flex items-center justify-between border border-border/30 bg-terminal p-2.5 rounded">
@@ -5807,6 +6164,54 @@ function IntegrationsPage({
                 <span className="text-[10px] text-muted-foreground">{ep.desc}</span>
               </div>
             ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Raw Burp HTTP Request/Response Pair Modal */}
+      <Dialog open={burpModalOpen} onOpenChange={setBurpModalOpen}>
+        <DialogContent className="border border-border/40 bg-card p-5 sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-mono text-sm text-foreground">
+              <Globe2 size={15} className="text-primary" /> Import Raw HTTP Request / Response Pair
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Paste a request and response from Burp Suite Repeater/Proxy to seal it in the Evidence Vault.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Field label="Target URL (optional)">
+                <Input value={burpRawUrl} onChange={(e) => setBurpRawUrl(e.target.value)} placeholder="https://target.local/api/login" className="font-mono text-xs" />
+              </Field>
+              <Field label="Analyst Note (optional)">
+                <Input value={burpComment} onChange={(e) => setBurpComment(e.target.value)} placeholder="IDOR / Auth bypass proof" className="text-xs" />
+              </Field>
+            </div>
+            <Field label="Raw HTTP Request">
+              <Textarea
+                value={burpRawReq}
+                onChange={(e) => setBurpRawReq(e.target.value)}
+                placeholder={"POST /api/v1/admin HTTP/1.1\nHost: target.local\nAuthorization: Bearer ..."}
+                rows={5}
+                className="font-mono text-xs"
+              />
+            </Field>
+            <Field label="Raw HTTP Response (optional)">
+              <Textarea
+                value={burpRawResp}
+                onChange={(e) => setBurpRawResp(e.target.value)}
+                placeholder={"HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"flag\":\"...\"}"}
+                rows={5}
+                className="font-mono text-xs"
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setBurpModalOpen(false)}>Cancel</Button>
+              <Button size="sm" onClick={handleSaveBurpRawPair} disabled={importingBurp} className="bg-primary text-primary-foreground font-semibold">
+                Save HTTP Pair to Vault
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

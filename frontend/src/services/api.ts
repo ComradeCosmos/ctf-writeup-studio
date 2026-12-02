@@ -418,5 +418,73 @@ export const api = {
   getRealShellHistory: async (limit: number = 50) => {
     const res = await fetch(`${API_BASE}/sessions/real-shell-history?limit=${limit}`);
     return res.json();
+  },
+
+  // Tool Integrations (Burp Suite, Wireshark, Host Tools) & Sigma Rule Export
+  getInstalledTools: async () => {
+    const res = await fetch(`${API_BASE}/integrations/tools`);
+    return res.json();
+  },
+  importBurpXml: async (formData: FormData) => {
+    const res = await fetch(`${API_BASE}/integrations/burp/import`, {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to import Burp XML');
+    }
+    return res.json();
+  },
+  importBurpRawPair: async (data: {
+    request: string;
+    response: string;
+    url?: string;
+    method?: string;
+    status?: number;
+    comment?: string;
+    competition_id?: string;
+    challenge_id?: string;
+    solution_step?: string;
+  }) => {
+    const res = await fetch(`${API_BASE}/integrations/burp/raw-pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to store HTTP pair');
+    }
+    return res.json();
+  },
+  importWiresharkCapture: async (formData: FormData) => {
+    const res = await fetch(`${API_BASE}/integrations/wireshark/import`, {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to parse Wireshark capture');
+    }
+    return res.json();
+  },
+  generateSigmaRule: async (data: {
+    title: string;
+    writeup_markdown: string;
+    challenge_id?: string;
+    author?: string;
+    commands?: string[];
+  }) => {
+    const res = await fetch(`${API_BASE}/exports/sigma/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to generate Sigma rule');
+    }
+    return res.json();
   }
 };

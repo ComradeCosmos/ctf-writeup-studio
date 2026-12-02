@@ -12,8 +12,10 @@ from app.core.security import compute_file_sha256, safe_path
 from app.models.challenge import Challenge
 from app.models.competition import Competition
 from app.models.evidence import Evidence
+from app.models.session import TerminalCommand
 from app.models.writeup import WriteupDocument
 from app.services.evidence_vault import EvidenceVaultService
+from app.services.sigma_generator import generate_sigma_rule
 
 # ReportLab imports for PDF export
 from reportlab.lib.pagesizes import letter
@@ -402,9 +404,21 @@ class ExportEngineService:
         # 4. PDF
         pdf_file = bundle_dir / "writeup.pdf"
         ExportEngineService.export_pdf(writeup, challenge, pdf_file)
-        
+
         # 5. Populate Evidence files into category folders
         evidence_items = db.query(Evidence).filter(Evidence.challenge_id == challenge_id).all()
+        commands = db.query(TerminalCommand).filter(TerminalCommand.challenge_id == challenge_id).all()
+
+        # 5b. Sigma Detection Rule (YAML)
+        sigma_result = generate_sigma_rule(
+            challenge=challenge,
+            writeup=writeup,
+            evidence_items=evidence_items,
+            commands=commands,
+        )
+        sigma_file = bundle_dir / "sigma_rule.yml"
+        with open(sigma_file, "w", encoding="utf-8") as f:
+            f.write(sigma_result["yaml"])
         for ev in evidence_items:
             src_file = safe_path(EVIDENCE_DIR, ev.stored_filename)
             if src_file.exists():
@@ -467,6 +481,6 @@ class ExportEngineService:
             "bundle_name": export_bundle_name,
             "zip_filename": zip_path.name,
             "zip_size_bytes": os.path.getsize(zip_path),
-            "formats_included": ["md", "html", "docx", "pdf", "zip"],
+            "formats_included": ["md", "html", "docx", "pdf", "sigma", "zip"],
             "evidence_count": len(evidence_items)
         }
