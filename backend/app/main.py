@@ -20,7 +20,8 @@ from app.api import (
     qa_router,
     exports_router,
     templates_router,
-    dashboard_router
+    dashboard_router,
+    integrations_router
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -68,6 +69,7 @@ app.include_router(qa_router, prefix=api_prefix)
 app.include_router(exports_router, prefix=api_prefix)
 app.include_router(templates_router, prefix=api_prefix)
 app.include_router(dashboard_router, prefix=api_prefix)
+app.include_router(integrations_router, prefix=api_prefix)
 
 # WebSocket manager for terminal live broadcasting
 class ConnectionManager:
