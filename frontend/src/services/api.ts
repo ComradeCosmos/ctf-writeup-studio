@@ -486,5 +486,37 @@ export const api = {
       throw new Error(err.detail || 'Failed to generate Sigma rule');
     }
     return res.json();
+  },
+  getBurpConnectorScript: async (competitionId?: string, challengeId?: string) => {
+    const q = new URLSearchParams();
+    if (competitionId) q.append('competition_id', competitionId);
+    if (challengeId) q.append('challenge_id', challengeId);
+    const res = await fetch(`${API_BASE}/integrations/connectors/burp-extension?${q.toString()}`);
+    return res.text();
+  },
+  getWiresharkPipeScript: async (competitionId?: string, challengeId?: string, shell: string = 'powershell') => {
+    const q = new URLSearchParams({ shell });
+    if (competitionId) q.append('competition_id', competitionId);
+    if (challengeId) q.append('challenge_id', challengeId);
+    const res = await fetch(`${API_BASE}/integrations/connectors/wireshark-pipe?${q.toString()}`);
+    return res.text();
+  },
+  runIntegratedTool: async (data: {
+    tool_id: string;
+    args?: string[];
+    competition_id?: string;
+    challenge_id?: string;
+    save_to_vault?: boolean;
+  }) => {
+    const res = await fetch(`${API_BASE}/integrations/run-tool`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to run tool');
+    }
+    return res.json();
   }
 };

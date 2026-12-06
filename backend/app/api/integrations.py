@@ -1,6 +1,8 @@
 import json
+import subprocess
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -279,4 +281,170 @@ def webhook_ingest_artifact(payload: WebhookIngestRequest, db: Session = Depends
         "evidence_id": ev.id,
         "sha256_hash": ev.sha256_hash,
         "tool": payload.tool,
+    }
+
+
+@router.get("/connectors/burp-extension")
+def get_burp_extension_script(
+    competition_id: Optional[str] = Query(None),
+    challenge_id: Optional[str] = Query(None),
+    api_url: str = Query("http://127.0.0.1:8000/api/v1/integrations/burp/raw-pair"),
+):
+    """Generates a ready-to-load Burp Suite Jython extension that sends HTTP pairs directly to CTF Writeup Studio."""
+    comp_val = f'"{competition_id}"' if competition_id else "None"
+    chal_val = f'"{challenge_id}"' if challenge_id else "None"
+    script = f'''# -*- coding: utf-8 -*-
+# CTF Writeup Studio - Burp Suite Connector Extension (Jython)
+# Load via: Burp Suite -> Extensions -> Installed -> Add -> Extension Type: Python
+
+from burp import IBurpExtender, IContextMenuFactory
+from javax.swing import JMenuItem
+import json
+import urllib2
+
+STUDIO_ENDPOINT = "{api_url}"
+COMPETITION_ID = {comp_val}
+CHALLENGE_ID = {chal_val}
+
+
+class BurpExtender(IBurpExtender, IContextMenuFactory):
+    def registerExtenderCallbacks(self, callbacks):
+        self._callbacks = callbacks
+        self._helpers = callbacks.getHelpers()
+        callbacks.setExtensionName("CTF Writeup Studio Connector")
+        callbacks.registerContextMenuFactory(self)
+        print("[+] CTF Writeup Studio Connector loaded -> " + STUDIO_ENDPOINT)
+
+    def createMenuItems(self, invocation):
+        self._invocation = invocation
+        menu = []
+        item = JMenuItem("Send to CTF Writeup Studio", actionPerformed=self._send_to_studio)
+        menu.append(item)
+        return menu
+
+    def _send_to_studio(self, event):
+        messages = self._invocation.getSelectedMessages()
+        if not messages:
+            return
+        for msg in messages:
+            req_bytes = msg.getRequest()
+            resp_bytes = msg.getResponse()
+            req_str = self._helpers.bytesToString(req_bytes) if req_bytes else ""
+            resp_str = self._helpers.bytesToString(resp_bytes) if resp_bytes else ""
+            svc = msg.getHttpService()
+            url = "%s://%s:%d" % (svc.getProtocol(), svc.getHost(), svc.getPort())
+            payload = {{
+                "request": req_str,
+                "response": resp_str,
+                "url": url,
+                "competition_id": COMPETITION_ID,
+                "challenge_id": CHALLENGE_ID,
+                "comment": "Captured directly from Burp Suite",
+            }}
+            try:
+                req = urllib2.Request(
+                    STUDIO_ENDPOINT,
+                    data=json.dumps(payload),
+                    headers={{"Content-Type": "application/json"}},
+                )
+                resp = urllib2.urlopen(req, timeout=5)
+                print("[+] Sent HTTP pair to CTF Writeup Studio: " + resp.read())
+            except Exception as e:
+                print("[-] Failed sending to CTF Writeup Studio: " + str(e))
+'''
+    return PlainTextResponse(content=script, media_type="text/x-python")
+
+
+@router.get("/connectors/wireshark-pipe")
+def get_wireshark_pipe_script(
+    competition_id: Optional[str] = Query(None),
+    challenge_id: Optional[str] = Query(None),
+    shell: str = Query("powershell"),
+):
+    """Generates a live TShark capture & auto-upload script for PowerShell or Bash."""
+    extra_form = ""
+    if shell == "bash":
+        if competition_id:
+            extra_form += f' -F "competition_id={competition_id}"'
+        if challenge_id:
+            extra_form += f' -F "challenge_id={challenge_id}"'
+        script = f"""#!/usr/bin/env bash
+# Capture 50 packets with TShark and upload directly to CTF Writeup Studio
+OUT_PCAP="capture_$(date +%Y%m%d_%H%M%S).pcap"
+tshark -c 50 -w "$OUT_PCAP"
+curl -s -X POST "http://127.0.0.1:8000/api/v1/integrations/wireshark/import" \\
+  -F "file=@$OUT_PCAP"{extra_form}
+"""
+    else:
+        ps_fields = ""
+        if competition_id:
+            ps_fields += f' -F "competition_id={competition_id}"'
+        if challenge_id:
+            ps_fields += f' -F "challenge_id={challenge_id}"'
+        script = f"""# PowerShell: Capture 50 packets with TShark and upload directly to CTF Writeup Studio
+$outPcap = "capture_$(Get-Date -Format 'yyyyMMdd_HHmmss').pcap"
+tshark -c 50 -w $outPcap
+curl.exe -s -X POST "http://127.0.0.1:8000/api/v1/integrations/wireshark/import" -F "file=@$outPcap"{ps_fields}
+"""
+    return PlainTextResponse(content=script, media_type="text/plain")
+
+
+class QuickRunToolRequest(BaseModel):
+    tool_id: str
+    args: List[str] = []
+    competition_id: Optional[str] = None
+    challenge_id: Optional[str] = None
+    save_to_vault: bool = True
+
+
+@router.post("/run-tool")
+def run_integrated_tool(payload: QuickRunToolRequest, db: Session = Depends(get_db)):
+    """Executes an installed host security tool (tshark, nmap, curl, python) and seals output in Evidence Vault."""
+    tools = {t["id"]: t for t in detect_installed_tools()}
+    spec = tools.get(payload.tool_id)
+    if not spec or not spec.get("installed") or not spec.get("path"):
+        raise HTTPException(status_code=404, detail=f"Tool '{payload.tool_id}' is not installed on this host.")
+
+    allowed = {"tshark", "nmap", "curl", "python"}
+    if payload.tool_id not in allowed:
+        raise HTTPException(status_code=400, detail=f"Direct CLI execution is only enabled for {sorted(allowed)}.")
+
+    cmd = [spec["path"]] + [str(a) for a in payload.args[:10]]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
+        combined = f"$ {' '.join(cmd)}\n\n{stdout}" + (f"\n[stderr]\n{stderr}" if stderr else "")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=408, detail=f"Tool '{payload.tool_id}' timed out after 20s.")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    evidence_id = None
+    sha256_hash = None
+    if payload.save_to_vault:
+        comp_id, chal_id = _resolve_comp_and_chal(db, payload.competition_id, payload.challenge_id)
+        ev, _ = EvidenceVaultService.store_evidence_file(
+            db=db,
+            competition_id=comp_id,
+            challenge_id=chal_id,
+            original_filename=f"{payload.tool_id}_output.txt",
+            file_bytes=combined.encode("utf-8"),
+            category="network_scan" if payload.tool_id in ("nmap", "tshark") else "terminal_log",
+            file_type="text/plain",
+            source=payload.tool_id,
+            solution_step="Reconnaissance",
+            user_description=f"{payload.tool_id} execution (exit {proc.returncode})",
+            raw_content=combined[:24000],
+        )
+        evidence_id = ev.id
+        sha256_hash = ev.sha256_hash
+
+    return {
+        "tool": payload.tool_id,
+        "exit_code": proc.returncode,
+        "stdout": stdout[:12000],
+        "stderr": stderr[:4000],
+        "evidence_id": evidence_id,
+        "sha256_hash": sha256_hash,
     }
