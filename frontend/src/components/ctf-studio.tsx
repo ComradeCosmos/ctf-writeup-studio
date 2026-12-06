@@ -5735,6 +5735,59 @@ function IntegrationsPage({
     }
   };
 
+  const handleDownloadBurpExtension = async () => {
+    try {
+      const script = await api.getBurpConnectorScript(activeCompetitionId, activeChallengeId);
+      const blob = new Blob([script], { type: "text/x-python;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "burp_ctf_studio_connector.py";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("Downloaded Burp Suite extension (burp_ctf_studio_connector.py). Load it via Burp -> Extensions -> Python.");
+    } catch {
+      toast.error("Failed to download Burp extension script.");
+    }
+  };
+
+  const handleDownloadWiresharkPipe = async () => {
+    try {
+      const script = await api.getWiresharkPipeScript(activeCompetitionId, activeChallengeId, "powershell");
+      const blob = new Blob([script], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "tshark_capture_pipe.ps1";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("Downloaded TShark live capture pipe script (tshark_capture_pipe.ps1).");
+    } catch {
+      toast.error("Failed to download TShark pipe script.");
+    }
+  };
+
+  const handleQuickRunTool = async (toolId: string, args: string[]) => {
+    const toastId = toast.loading(`Running ${toolId} ${args.join(" ")}...`);
+    try {
+      const res = await api.runIntegratedTool({
+        tool_id: toolId,
+        args,
+        competition_id: activeCompetitionId,
+        challenge_id: activeChallengeId,
+        save_to_vault: true,
+      });
+      await onRefreshEvidence();
+      toast.success(`${toolId} finished (exit ${res.exit_code}) and sealed to Evidence Vault (${res.evidence_id}).`, { id: toastId });
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to run ${toolId}`, { id: toastId });
+    }
+  };
+
   const handleWiresharkUpload = async (file: File) => {
     setImportingWireshark(true);
     const toastId = toast.loading(`Dissecting Wireshark capture (${file.name})...`);
@@ -6019,6 +6072,9 @@ function IntegrationsPage({
                   e.target.value = "";
                 }}
               />
+              <Button variant="outline" size="sm" onClick={handleDownloadBurpExtension}>
+                <FileDown size={13} className="mr-1" /> Burp Extension (.py)
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setBurpModalOpen(true)} disabled={importingBurp}>
                 <Clipboard size={13} className="mr-1" /> Paste HTTP Pair
               </Button>
@@ -6068,6 +6124,9 @@ function IntegrationsPage({
                   e.target.value = "";
                 }}
               />
+              <Button variant="outline" size="sm" onClick={handleDownloadWiresharkPipe}>
+                <FileDown size={13} className="mr-1" /> TShark Pipe (.ps1)
+              </Button>
               <Button size="sm" onClick={() => wiresharkFileRef.current?.click()} disabled={importingWireshark} className="bg-primary text-primary-foreground font-semibold">
                 <Upload size={13} className="mr-1" /> Import Capture
               </Button>
@@ -6111,9 +6170,22 @@ function IntegrationsPage({
                   <p className="text-xs font-semibold text-foreground truncate">{tool.name}</p>
                   <p className="text-[10px] text-muted-foreground truncate">{tool.integration_mode}</p>
                 </div>
-                <Pill tone={tool.installed ? "good" : "neutral"}>
-                  {tool.installed ? "Installed" : "Not found"}
-                </Pill>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {tool.installed && ["tshark", "nmap", "curl", "python"].includes(tool.id) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[10px] text-primary hover:bg-primary/10"
+                      onClick={() => void handleQuickRunTool(tool.id, tool.id === "tshark" ? ["-D"] : ["--version"])}
+                      title={`Run ${tool.name} check and seal output to Vault`}
+                    >
+                      Run
+                    </Button>
+                  )}
+                  <Pill tone={tool.installed ? "good" : "neutral"}>
+                    {tool.installed ? "Installed" : "Not found"}
+                  </Pill>
+                </div>
               </div>
             ))}
           </div>
