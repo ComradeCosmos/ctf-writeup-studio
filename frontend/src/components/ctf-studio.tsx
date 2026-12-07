@@ -1931,7 +1931,7 @@ export function CtfStudio() {
               id: `doc-${Date.now()}`,
               title: `${chal.name.replace(/\s+/g, "_")}.md`,
               category: chal.category,
-              content: `## 1. Executive Summary & Target Profile\nTarget: ${chal.competition} - ${chal.name} (${chal.category})\nPoints: ${chal.points} | Difficulty: ${chal.difficulty}\nStatus: ${chal.status}\n\n## 2. Reconnaissance & Fingerprinting\nIdentified exposed authorization endpoints and cryptographic signing requirements.\n\n## 3. Vulnerability Identification\nRoot cause analysis of the ${chal.category} vulnerability vector.\n\n## 4. Exploit Mechanism & Payload Synthesis\nDeveloped reproducible proof-of-concept.\n\n## 5. Step-by-Step Execution Transcript\n\`\`\`bash\n$ # Verification steps\n\`\`\`\n\n## 6. Flag Retrieval & Cryptographic Integrity\nFlag: CTF{REDACTED_FLAG_TOKEN}\nSHA-256 Proof: \`7d1a49c24098492027b40927e109471928371904719284719284719284719284\`\n\n## 7. Remediation & Hardening\nPatched and verified.\n`
+              content: `# ${chal.name}\n\n> ${chal.competition} · ${chal.category} · ${chal.points} pts · ${chal.status}\n\n## 1. Executive Summary & Target Profile\n\nRecord the target environment, service details, and primary objective.\n\n## 2. Reconnaissance & Fingerprinting\n\nRecord initial port scans, directory fuzzing, and exposed endpoints. Link verified evidence from the Evidence Vault.\n\n## 3. Vulnerability Identification\n\nDetail the underlying root cause and affected parameters.\n\n## 4. Exploit Mechanism & Payload\n\nProvide the exploit payload or script used to achieve execution or bypass controls.\n\n## 5. Step-by-Step Execution Transcript\n\n\`\`\`bash\n# Record commands executed during reproduction\n\`\`\`\n\n## 6. Flag Retrieval & Cryptographic Integrity\n\n- **Flag**: \`CTF{REDACTED_FLAG_TOKEN}\`\n- **SHA-256 Proof**: Record hash of captured flag artifact.\n\n## 7. Remediation & Hardening\n\nDescribe how the vulnerability can be mitigated or patched.\n`
             };
             setDocuments(prev => [...prev, newDoc]);
             targetDoc = newDoc;
@@ -1993,7 +1993,7 @@ export function CtfStudio() {
           id: `doc-${Date.now()}`,
           title: `${title.replace(/\s+/g, '-').toLowerCase()}.md`,
           category: "Template",
-          content: `# ${title}\n\n> Competition · Category · Difficulty\n\n## Challenge overview\n\nDescribe the scope and supplied materials.\n\n## Reconnaissance\n\nRecord observations and cite evidence.\n\n## Analysis\n\nSeparate verified observations from hypotheses.\n\n## Solution\n\nDocument authorized challenge steps.\n\n## Key takeaways\n\n- Add a concise takeaway.\n\n## References\n\n- Add sources.\n`
+          content: `# ${title}\n\n> Competition · Category\n\n## Challenge overview\n\nDescribe the scope and supplied materials.\n\n## Reconnaissance\n\nRecord observations and cite evidence.\n\n## Analysis\n\nSeparate verified observations from hypotheses.\n\n## Solution\n\nDocument authorized challenge steps.\n\n## Key takeaways\n\n- Add a concise takeaway.\n\n## References\n\n- Add sources.\n`
         };
         setDocuments(docs => [...docs, newDoc]);
         setActiveDocId(newDoc.id);

@@ -45,7 +45,7 @@ export const activityItems: { icon: string; title: string; detail: string; time:
 
 export const starterWriteup = `# Challenge Writeup
 
-> Category · Difficulty · Points
+> Category · Points
 
 ## 1. Executive Summary & Target Profile
 
