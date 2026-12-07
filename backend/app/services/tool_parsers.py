@@ -17,8 +17,10 @@ def detect_installed_tools() -> List[Dict[str, Any]]:
             "id": "burpsuite",
             "name": "Burp Suite",
             "category": "Web Proxy & HTTP Interception",
-            "bins": ["burpsuite", "BurpSuiteCommunity", "BurpSuitePro"],
+            "bins": ["burpsuite", "BurpSuite", "BurpSuiteCommunity", "BurpSuitePro"],
             "win_paths": [
+                os.path.expandvars(r"%LOCALAPPDATA%\Programs\BurpSuite\BurpSuite.exe"),
+                r"C:\Program Files\BurpSuite\BurpSuite.exe",
                 r"C:\Program Files\BurpSuiteCommunity\BurpSuiteCommunity.exe",
                 r"C:\Program Files\BurpSuitePro\BurpSuitePro.exe",
                 os.path.expandvars(r"%LOCALAPPDATA%\Programs\BurpSuiteCommunity\BurpSuiteCommunity.exe"),
