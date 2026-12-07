@@ -1731,28 +1731,6 @@ export function CtfStudio() {
           </nav>
         )}
 
-        {/* Profile Badge */}
-        {!sidebarCollapsed ? (
-          <div className="border-t border-sidebar-border p-3">
-            <div onClick={() => visit("Settings")} className="flex items-center gap-2.5 rounded-lg border border-sidebar-border/40 bg-card/40 p-2 hover:bg-sidebar-accent cursor-pointer transition">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-sky-400/15 text-[11px] font-semibold text-sky-300">
-                {researcherName.slice(0, 1).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-foreground">{researcherName}</p>
-                <p className="text-[10px] text-muted-foreground truncate">{workspaceName}</p>
-              </div>
-              <MoreHorizontal size={15} className="text-muted-foreground" />
-            </div>
-          </div>
-        ) : (
-          <div className="border-t border-sidebar-border p-2 flex justify-center">
-            <div onClick={() => visit("Settings")} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sky-400/15 text-[11px] font-semibold text-sky-300 cursor-pointer" title={`${researcherName} · ${workspaceName}`}>
-              {researcherName.slice(0, 1).toUpperCase()}
-            </div>
-          </div>
-        )}
-
         {/* Collapse toggle button */}
         <div className="absolute right-0 top-1/2 hidden translate-x-1/2 lg:block z-50">
           <button
@@ -1769,7 +1747,7 @@ export function CtfStudio() {
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex h-[62px] items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-2"><IconButton label="Open navigation" className="lg:hidden" onClick={() => setMobileNav(true)}><Menu size={17} /></IconButton><p className="hidden shrink-0 text-xs text-muted-foreground sm:block">Workspace</p><ChevronRight size={13} className="hidden shrink-0 text-muted-foreground sm:block" /><span className="truncate text-xs font-medium">{page}</span></div>
-          <div className="flex shrink-0 items-center gap-2"><div className="relative hidden sm:block"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" size={14} /><Input aria-label="Search workspace" value={globalSearch} onChange={(e) => setGlobalSearch(e.target.value)} placeholder="Search anything…" className="h-8 w-44 rounded-md border border-[#252D3A] bg-[#161D27] pl-8 pr-12 text-xs text-foreground placeholder:text-muted-foreground/60 shadow-inner focus-visible:border-primary/50 focus-visible:ring-1 focus-visible:ring-primary/20 transition-colors lg:w-60" /><button onClick={() => setPaletteOpen(true)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-[#252D3A] bg-[#111620] px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground/80 hover:text-foreground hover:border-primary/30 transition-colors" aria-label="Open command palette"><Command size={10} /></button>{globalSearch && <div className="absolute right-0 top-10 z-30 w-72 rounded-lg border border-[#252D3A] bg-[#111620] p-1 shadow-panel">{globalMatches.slice(0, 6).map((item, i) => <button key={`${item.kind}-${i}`} onClick={() => { goToMatch(item.kind); setGlobalSearch(""); }} className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs hover:bg-[#161D27] transition-colors"><span className="flex-1 truncate">{item.name}</span><span className="font-mono text-[10px] text-muted-foreground">{item.kind}</span></button>)}{globalMatches.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">No matching items.</p>}</div>}</div><IconButton label="Notifications" onClick={() => toast.info("No unread alerts.")}><Activity size={16} /></IconButton><div onClick={() => visit("Settings")} className="ml-1 grid h-7 w-7 place-items-center rounded-full border border-border/40 bg-secondary text-[10px] font-semibold text-primary cursor-pointer hover:border-primary/50" title={`${researcherName} (Settings)`}>{researcherName.slice(0, 1).toUpperCase()}</div></div>
+          <div className="flex shrink-0 items-center gap-2"><div className="relative hidden sm:block"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" size={14} /><Input aria-label="Search workspace" value={globalSearch} onChange={(e) => setGlobalSearch(e.target.value)} placeholder="Search anything…" className="h-8 w-44 rounded-md border border-[#252D3A] bg-[#161D27] pl-8 pr-12 text-xs text-foreground placeholder:text-muted-foreground/60 shadow-inner focus-visible:border-primary/50 focus-visible:ring-1 focus-visible:ring-primary/20 transition-colors lg:w-60" /><button onClick={() => setPaletteOpen(true)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-[#252D3A] bg-[#111620] px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground/80 hover:text-foreground hover:border-primary/30 transition-colors" aria-label="Open command palette"><Command size={10} /></button>{globalSearch && <div className="absolute right-0 top-10 z-30 w-72 rounded-lg border border-[#252D3A] bg-[#111620] p-1 shadow-panel">{globalMatches.slice(0, 6).map((item, i) => <button key={`${item.kind}-${i}`} onClick={() => { goToMatch(item.kind); setGlobalSearch(""); }} className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs hover:bg-[#161D27] transition-colors"><span className="flex-1 truncate">{item.name}</span><span className="font-mono text-[10px] text-muted-foreground">{item.kind}</span></button>)}{globalMatches.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">No matching items.</p>}</div>}</div><IconButton label="Notifications" onClick={() => toast.info("No unread alerts.")}><Activity size={16} /></IconButton></div>
         </header>
         <div className="mx-auto max-w-[1540px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{renderPage()}</div>
       </main>
@@ -5455,19 +5433,12 @@ function SettingsPage({
             <>
               <Panel>
                 <PanelTitle>General</PanelTitle>
-                <div className="grid gap-4 p-4 sm:grid-cols-2">
+                <div className="grid gap-4 p-4 sm:grid-cols-3">
                   <Field label="Workspace name">
                     <Input
                       value={tempWorkspace}
                       onChange={(e) => setTempWorkspace(e.target.value)}
                       placeholder="e.g. Research workspace"
-                    />
-                  </Field>
-                  <Field label="Researcher name / identity">
-                    <Input
-                      value={tempResearcher}
-                      onChange={(e) => setTempResearcher(e.target.value)}
-                      placeholder="e.g. Guest"
                     />
                   </Field>
                   <Field label="Default export format">
@@ -5494,15 +5465,11 @@ function SettingsPage({
               </Panel>
 
               <Panel>
-                <PanelTitle>Workspace Identity Status</PanelTitle>
+                <PanelTitle>Workspace Status</PanelTitle>
                 <div className="p-4 space-y-2 text-xs font-mono text-muted-foreground">
                   <div className="flex items-center justify-between border-b border-border/30 pb-2">
                     <span>Active Workspace:</span>
                     <span className="text-foreground font-semibold">{tempWorkspace}</span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-border/30 pb-2">
-                    <span>Researcher Persona:</span>
-                    <span className="text-foreground font-semibold">{tempResearcher}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Active Backend Endpoint:</span>
