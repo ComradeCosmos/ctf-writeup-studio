@@ -1,5 +1,6 @@
 import json
 import subprocess
+import re
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import PlainTextResponse
@@ -148,13 +149,18 @@ def import_burp_raw_pair(payload: BurpRawPairRequest, db: Session = Depends(get_
     method = parts[0] if len(parts) >= 1 else payload.method
     path = parts[1] if len(parts) >= 2 else "/"
 
+    # Burp sends the raw response, so read the status and type from it.
+    head = re.split(r"\r?\n\r?\n", payload.response.lstrip(), maxsplit=1)[0]
+    status_line = re.match(r"HTTP/[\d.]+\s+(\d{3})\b", head)
+    content_type = re.search(r"^content-type:\s*([^;\r\n]+)", head, re.IGNORECASE | re.MULTILINE)
+
     item = {
         "method": method,
         "url": payload.url if payload.url != "http://target.local/" else path,
         "host": payload.url,
         "host_ip": "N/A",
-        "status": payload.status or "N/A",
-        "mimetype": "http",
+        "status": payload.status or (status_line.group(1) if status_line else "N/A"),
+        "mimetype": content_type.group(1).strip() if content_type else "unknown",
         "comment": payload.comment,
         "request": payload.request,
         "response": payload.response,

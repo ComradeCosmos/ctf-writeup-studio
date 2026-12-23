@@ -2,6 +2,7 @@ import datetime
 import re
 import uuid
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote, unquote, unquote_plus
 
 from app.models.challenge import Challenge
 from app.models.evidence import Evidence
@@ -14,11 +15,52 @@ MITRE_KEYWORD_MAP = [
     (r"\b(ssrf|server-side request forgery|169\.254\.169\.254)\b", "attack.initial_access", "attack.t1190", "SSRF / Exploit Public-Facing Application"),
     (r"\b(jwt|json web token|key confusion|hs256|rs256|credential|password|token|secret)\b", "attack.credential_access", "attack.t1552", "Unsecured Credentials / Token Forgery"),
     (r"\b(sudo|suid|privesc|privilege escalation|gtfobins|kernel)\b", "attack.privilege_escalation", "attack.t1548.003", "Privilege Escalation / Sudo Abuse"),
-    (r"\b(xss|cross-site scripting|script|onerror=|alert\()\b", "attack.execution", "attack.t1059.007", "JavaScript / Client-Side Execution"),
+    (r"(\bxss\b|cross-site scripting|<script|onerror=|\balert\()", "attack.execution", "attack.t1059.007", "JavaScript / Client-Side Execution"),
     (r"\b(bash|powershell|cmd\.exe|reverse shell|/bin/sh|python3 -c)\b", "attack.execution", "attack.t1059", "Command and Scripting Interpreter"),
     (r"\b(nmap|ffuf|gobuster|dirb|feroxbuster|nikto|scan)\b", "attack.discovery", "attack.t1046", "Network Service Discovery"),
-    (r"\b(curl|wget|http|burp|wireshark|pcap)\b", "attack.command_and_control", "attack.t1071.001", "Application Layer Protocol: Web Protocols"),
 ]
+
+
+# Attack strings that can show up in the address of a request.
+PAYLOAD_PATTERNS = [
+    r"""['"]?[ \t]*\b(?:or|and)\b[ \t]+['"]?(\w+)['"]?[ \t]*=[ \t]*['"]?\1\b""",
+    r"\bunion[ \t]+(?:all[ \t]+)?select\b",
+    r"169\.254\.169\.254",
+    r"(?:\.\./){2,}(?:[\w.-]+/?)*",
+    r"/etc/passwd\b",
+    r"<script\b",
+    r"\bonerror[ \t]*=",
+]
+SYSTEM_FOLDERS = ("/etc/", "/home/", "/usr/", "/tmp/", "/var/", "/bin/", "/sbin/", "/root/", "/proc/", "/opt/", "/dev/", "/lib/", "/mnt/")
+PLACEHOLDER = "REPLACE_WITH_AN_INDICATOR"
+
+
+def _find_payloads(text: str) -> List[str]:
+    return [m.group(0).strip() for p in PAYLOAD_PATTERNS for m in re.finditer(p, text, re.IGNORECASE)]
+
+
+def _log_forms(payload: str) -> List[str]:
+    """The ways a payload can be written in a web server log: plain or URL-encoded."""
+    partly = quote(payload, safe="=-/.:()*,")
+    spaces_only = payload.replace(" ", "%20")
+    forms = [payload, spaces_only, payload.replace(" ", "+"), partly, partly.replace("%20", "+"), quote(payload, safe="-.")]
+    return list(dict.fromkeys(forms))
+
+
+def _http_requests(raw: str) -> List[str]:
+    """Only the requests. Normal responses can contain text that looks like an attack."""
+    blocks = re.findall(r"#### Request\s*```http\r?\n(.*?)\n```", raw, re.DOTALL)
+    return blocks or [re.split(r"^HTTP/\d", raw, maxsplit=1, flags=re.MULTILINE)[0]]
+
+
+def _is_http(item: Evidence) -> bool:
+    raw = getattr(item, "raw_content", None) or ""
+    return (getattr(item, "category", "") or "").lower() in ("burp_export", "http_traffic") or "HTTP/" in raw
+
+
+def _sigma_value(value: str) -> str:
+    """* and ? are wildcards in Sigma."""
+    return _yaml_quote(value.replace("*", "\\*").replace("?", "\\?"))
 
 
 def _yaml_quote(value: str) -> str:
@@ -51,7 +93,10 @@ def generate_sigma_rule(
         chal_name,
         md_text,
         "\n".join(c.command for c in commands if getattr(c, "command", None)),
-        "\n".join((ev.raw_content or "") for ev in evidence_items if getattr(ev, "raw_content", None)),
+        "\n".join(
+            "\n".join(_http_requests(ev.raw_content)) if _is_http(ev) else ev.raw_content
+            for ev in evidence_items if getattr(ev, "raw_content", None)
+        ),
     ])
 
     # Extract explicit T-codes (e.g. T1190, T1552.001) and keyword-mapped MITRE ATT&CK tags
@@ -76,17 +121,26 @@ def generate_sigma_rule(
     http_payloads: List[str] = []
     cli_commands: List[str] = []
     network_ips: List[str] = []
+    body_payload = False
+
+    def add_target(target: str) -> None:
+        """Takes the path and any attack string from a requested address."""
+        path, _, query = target.partition("?")
+        http_paths.append(path)
+        http_payloads.extend(_find_payloads(unquote(path)) + _find_payloads(unquote_plus(query)))
 
     for ev in evidence_items:
         raw = getattr(ev, "raw_content", None) or ""
         ev_cat = (getattr(ev, "category", "") or "").lower()
-        if ev_cat in ("burp_export", "http_traffic") or "HTTP/" in raw:
-            for m in re.finditer(r"^(GET|POST|PUT|DELETE|PATCH|OPTIONS)\s+([^\s\r\n]+)", raw, re.MULTILINE):
+        if _is_http(ev):
+            for request in _http_requests(raw):
+                m = re.match(r"\s*(GET|POST|PUT|DELETE|PATCH|OPTIONS)\s+(\S+)", request)
+                if not m:
+                    continue
                 http_methods.append(m.group(1))
-                http_paths.append(m.group(2).split("?")[0])
-            for pat in [r"union\s+select", r"169\.254\.169\.254", r"\.\./\.\./", r"<script", r"eyJ[A-Za-z0-9_-]{10,}"]:
-                found = re.findall(pat, raw, re.IGNORECASE)
-                http_payloads.extend(found[:3])
+                add_target(re.sub(r"^https?://[^/?]+", "", m.group(2)))
+                body = re.split(r"\r?\n\r?\n", request, maxsplit=1)
+                body_payload = body_payload or bool(len(body) > 1 and _find_payloads(unquote_plus(body[1])))
         if ev_cat in ("pcap", "network_scan"):
             ips = re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", raw)
             network_ips.extend([ip for ip in ips if not ip.startswith(("127.", "0."))][:5])
@@ -96,31 +150,42 @@ def generate_sigma_rule(
         if cmd_str.strip():
             cli_commands.append(cmd_str.strip())
 
-    # Also extract code-block commands from markdown if no live DB commands
-    if not cli_commands:
-        for block in re.findall(r"```(?:bash|sh|powershell|http)?\n([\s\S]*?)```", md_text):
-            for line in block.splitlines():
-                line = line.strip()
-                if line and not line.startswith("#") and len(line) < 180:
-                    if re.match(r"^(GET|POST|PUT|DELETE)\s+/", line):
-                        parts = line.split()
-                        http_methods.append(parts[0])
-                        http_paths.append(parts[1].split("?")[0])
-                    else:
-                        cli_commands.append(line)
+    # Requests, commands and addresses written as code in the writeup
+    blocks = re.findall(r"```\w*\r?\n([\s\S]*?)```", md_text)
+    use_block_commands = not cli_commands
+    for block in blocks:
+        for line in block.splitlines():
+            line = line.strip()
+            m = re.match(r"^(GET|POST|PUT|DELETE|PATCH|OPTIONS)\s+(/.*?)(?:\s+HTTP/[\d.]+)?$", line)
+            if m:
+                http_methods.append(m.group(1))
+                add_target(m.group(2))
+            elif use_block_commands and line and not line.startswith("#") and len(line) < 180:
+                cli_commands.append(line)
+
+    inline_code = re.findall(r"`([^`\n]+)`", re.sub(r"```[\s\S]*?```", "", md_text))
+    for code in inline_code:
+        if re.match(r"^/[\w./-]+(\?.*)?$", code) and not f"{code}/".startswith(SYSTEM_FOLDERS):
+            add_target(code)
+    for text in cli_commands + blocks + inline_code:
+        for target in re.findall(r"https?://[^/\s'\"`<>]+(/[^\s\"`<>]*)", text):
+            add_target(target.rstrip("'"))
+    http_payloads.extend(_find_payloads(unquote(md_text)))
 
     # Deduplicate cleanly
     http_paths = list(dict.fromkeys(p for p in http_paths if p and p != "/"))[:8]
     http_methods = list(dict.fromkeys(http_methods))[:5]
-    http_payloads = list(dict.fromkeys(http_payloads))[:6]
+    http_payloads = list({p.lower(): p for p in reversed(http_payloads)}.values())[::-1][:6]
     cli_commands = list(dict.fromkeys(cli_commands))[:8]
     network_ips = list(dict.fromkeys(network_ips))[:8]
 
     # Decide best Sigma logsource
-    if http_paths or http_payloads or category == "web":
+    if http_paths or http_payloads:
         logsource = {"category": "webserver"}
     elif network_ips and not cli_commands:
         logsource = {"category": "network_connection"}
+    elif category == "web" and not cli_commands:
+        logsource = {"category": "webserver"}
     else:
         logsource = {"category": "process_creation", "product": "linux"}
 
@@ -129,6 +194,17 @@ def generate_sigma_rule(
     desc_summary = f"Detects exploitation indicators documented in '{chal_name}'."
     if matched_descriptions:
         desc_summary += f" Mapped techniques: {', '.join(dict.fromkeys(matched_descriptions[:3]))}."
+
+    level = "high"
+    falsepositives = ["Authorized security testing and CTF lab exercises"]
+    if logsource["category"] == "webserver" and http_paths and not http_payloads:
+        level = "low"
+        falsepositives.append("Normal visits to the same page, because no attack string was found in the address")
+        if body_payload:
+            desc_summary += " The attack string was in the request body, which web server logs usually leave out."
+    elif not (http_payloads or network_ips or cli_commands):
+        level = "informational"
+        desc_summary += f" No indicators were found, so replace {PLACEHOLDER} before using this rule."
 
     lines = [
         f"title: {_yaml_quote(f'CTF Detection - {chal_name}')}",
@@ -152,30 +228,29 @@ def generate_sigma_rule(
     selection_names = []
 
     if logsource["category"] == "webserver":
-        if http_paths or http_methods:
+        if http_paths:
             selection_names.append("selection_http")
             lines.append("    selection_http:")
             if http_methods:
                 lines.append("        cs-method:")
                 for m in http_methods:
                     lines.append(f"            - {_yaml_quote(m)}")
-            if http_paths:
-                lines.append("        cs-uri-stem|contains:")
-                for p in http_paths:
-                    lines.append(f"            - {_yaml_quote(p)}")
+            lines.append("        cs-uri-stem|contains:")
+            for p in http_paths:
+                lines.append(f"            - {_sigma_value(p)}")
         if http_payloads:
+            forms = list(dict.fromkeys(form for pl in http_payloads for form in _log_forms(pl)))
             selection_names.append("selection_payload")
             lines.append("    selection_payload:")
-            lines.append("        cs-uri-query|contains:")
-            for pl in http_payloads:
-                lines.append(f"            - {_yaml_quote(pl)}")
+            for field in ("cs-uri-query", "cs-uri-stem"):
+                lines.append(f"        - {field}|contains:")
+                for form in forms:
+                    lines.append(f"              - {_sigma_value(form)}")
         if not selection_names:
             selection_names.append("selection_http")
             lines.extend([
                 "    selection_http:",
-                "        cs-uri-query|contains:",
-                '            - "union select"',
-                '            - "../"',
+                f"        cs-uri-query|contains: {_yaml_quote(PLACEHOLDER)}",
             ])
     elif logsource["category"] == "network_connection":
         selection_names.append("selection_net")
@@ -189,16 +264,16 @@ def generate_sigma_rule(
         lines.append("        CommandLine|contains:")
         if cli_commands:
             for c in cli_commands:
-                lines.append(f"            - {_yaml_quote(c[:100])}")
+                lines.append(f"            - {_sigma_value(c[:100])}")
         else:
-            lines.append(f"            - {_yaml_quote(chal_name)}")
+            lines.append(f"            - {_yaml_quote(PLACEHOLDER)}")
 
-    condition = " or ".join(selection_names) if len(selection_names) > 1 else selection_names[0]
+    condition = " and ".join(selection_names)
     lines.extend([
         f"    condition: {condition}",
         "falsepositives:",
-        "    - Authorized security testing and CTF lab exercises",
-        "level: high",
+        *[f"    - {fp}" for fp in falsepositives],
+        f"level: {level}",
         "",
     ])
 

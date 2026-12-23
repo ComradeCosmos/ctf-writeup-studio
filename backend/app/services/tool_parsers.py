@@ -198,9 +198,10 @@ def parse_burp_xml(xml_bytes: bytes) -> Dict[str, Any]:
 
 def format_burp_pair_markdown(item: Dict[str, Any]) -> str:
     """Formats a single HTTP request/response pair into clean Markdown for writeups & Evidence Vault."""
+    host_ip = item.get("host_ip")
     lines = [
         f"### HTTP Pair: {item.get('method', 'GET')} {item.get('url', '')}",
-        f"- **Host**: `{item.get('host', '')}` ({item.get('host_ip', 'N/A')})",
+        f"- **Host**: `{item.get('host', '')}`" + (f" ({host_ip})" if host_ip and host_ip != "N/A" else ""),
         f"- **Status**: `{item.get('status', 'N/A')}` | **MIME**: `{item.get('mimetype', 'unknown')}`",
     ]
     if item.get("comment"):

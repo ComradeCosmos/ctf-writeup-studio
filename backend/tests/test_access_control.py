@@ -184,6 +184,16 @@ def test_connector_scripts_include_the_challenge(client):
     assert 'challenge_id=CHAL-WEB-001"' in pipe
 
 
+@pytest.mark.parametrize("response, shown", [
+    ("HTTP/1.1 404 Not Found\r\nContent-Type: text/html; charset=utf-8\r\n\r\nno", "- **Status**: `404` | **MIME**: `text/html`"),
+    ("HTTP/2 200 OK\r\ncontent-type: application/json\r\n\r\n{}", "- **Status**: `200` | **MIME**: `application/json`"),
+    ("", "- **Status**: `N/A` | **MIME**: `unknown`"),
+])
+def test_burp_item_shows_status_and_type(client, response, shown):
+    pair = {"request": "GET /a HTTP/1.1\r\nHost: t.test\r\n\r\n", "response": response, "url": "http://t.test"}
+    assert shown in client.post("/api/v1/integrations/burp/raw-pair", json=pair).json()["markdown"]
+
+
 def test_token_is_random_and_kept(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "LOCAL_AGENT_TOKEN", "")
     first = access.load_token(tmp_path / "a")

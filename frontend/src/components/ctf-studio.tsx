@@ -658,10 +658,10 @@ export function CtfStudio() {
   const visibleCommands = useMemo(() => commands.filter((item) => item.cmd.toLowerCase().includes(commandQuery.toLowerCase())), [commands, commandQuery]);
   const visibleHostCommands = useMemo(() => hostHistory.filter((item) => item.command.toLowerCase().includes(commandQuery.toLowerCase())), [hostHistory, commandQuery]);
   const metrics = [
-    { label: "Active competitions", value: String(competitions.filter((item) => item.status === "Active").length).padStart(2, "0"), note: "1 event running this week", icon: Globe2, tone: "cyan" as const },
+    { label: "Active competitions", value: String(competitions.filter((item) => item.status === "Active").length).padStart(2, "0"), note: `${competitions.length} in this workspace`, icon: Globe2, tone: "cyan" as const },
     { label: "Tracked challenges", value: String(challenges.length).padStart(2, "0"), note: `${challenges.filter((item) => item.status === "Solved").length} solutions recorded`, icon: Bug, tone: "lime" as const },
     { label: "Writeups complete", value: String(challenges.filter((item) => item.status === "Solved").length).padStart(2, "0"), note: "Across all competitions", icon: FileText, tone: "lime" as const },
-    { label: "Evidence collected", value: String(evidence.length).padStart(2, "0"), note: "Originals preserved · demo", icon: Fingerprint, tone: "amber" as const },
+    { label: "Evidence collected", value: String(evidence.length).padStart(2, "0"), note: "Originals preserved", icon: Fingerprint, tone: "amber" as const },
   ];
 
   const visit = (next: PageKey) => {
@@ -6007,18 +6007,18 @@ function IntegrationsPage({
 
         {/* 6. Burp Suite HTTP Request/Response Integration */}
         <Panel className="p-4 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
             <span className="grid h-10 w-10 shrink-0 place-items-center border border-border bg-secondary text-primary rounded">
               <Globe2 size={17} />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 xl:flex-1">
               <p className="text-xs font-semibold">Burp Suite Proxy &amp; XML Importer</p>
               <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
                 Import Burp &quot;Save items&quot; XML exports or paste raw HTTP request/response pairs directly into Evidence Vault.
               </p>
             </div>
-            <Pill tone="good">Ready</Pill>
-            <div className="flex items-center gap-2">
+            <span className="self-start xl:self-auto"><Pill tone="good">Ready</Pill></span>
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={burpFileRef}
                 type="file"
@@ -6069,8 +6069,8 @@ function IntegrationsPage({
                 Upload .pcap, .pcapng, tshark .json, or .pdml captures to extract IPs, DNS queries, HTTP traffic, and seal in Evidence Vault.
               </p>
             </div>
-            <Pill tone="good">Ready</Pill>
-            <div className="flex items-center gap-2">
+            <span className="self-start sm:self-auto"><Pill tone="good">Ready</Pill></span>
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={wiresharkFileRef}
                 type="file"
