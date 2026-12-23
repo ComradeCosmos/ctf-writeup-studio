@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       - PYTHONUNBUFFERED=1
+      - ENABLE_TOOL_RUNNER=${ENABLE_TOOL_RUNNER:-false}
     volumes:
       - ctf_studio_data:/app/backend/data
     restart: unless-stopped

@@ -287,11 +287,16 @@ def webhook_ingest_artifact(payload: WebhookIngestRequest, db: Session = Depends
     }
 
 
+# These values are written into scripts that people run, so quotes and line breaks must not get through.
+ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}\z"
+URL_PATTERN = r"^https?://[A-Za-z0-9.:\[\]-]+(/[A-Za-z0-9._~/-]*)?\z"
+
+
 @router.get("/connectors/burp-extension")
 def get_burp_extension_script(
-    competition_id: Optional[str] = Query(None),
-    challenge_id: Optional[str] = Query(None),
-    api_url: str = Query("http://127.0.0.1:8000/api/v1/integrations/burp/raw-pair"),
+    competition_id: Optional[str] = Query(None, pattern=ID_PATTERN),
+    challenge_id: Optional[str] = Query(None, pattern=ID_PATTERN),
+    api_url: str = Query("http://127.0.0.1:8000/api/v1/integrations/burp/raw-pair", pattern=URL_PATTERN),
 ):
     """Generates a ready-to-load Burp Suite Jython extension that sends HTTP pairs directly to CTF Writeup Studio."""
     comp_val = f'"{competition_id}"' if competition_id else "None"
@@ -360,8 +365,8 @@ class BurpExtender(IBurpExtender, IContextMenuFactory):
 
 @router.get("/connectors/wireshark-pipe")
 def get_wireshark_pipe_script(
-    competition_id: Optional[str] = Query(None),
-    challenge_id: Optional[str] = Query(None),
+    competition_id: Optional[str] = Query(None, pattern=ID_PATTERN),
+    challenge_id: Optional[str] = Query(None, pattern=ID_PATTERN),
     shell: str = Query("powershell"),
 ):
     """Generates a live TShark capture & auto-upload script for PowerShell or Bash."""

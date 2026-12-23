@@ -45,6 +45,14 @@ npm run dev
 
 The backend prints a link ending in `#token=...`. Open it once on port 5173, for example `http://localhost:5173/#token=...`, so that this browser may run commands. See [HELP_AND_DOCUMENTATION.md](HELP_AND_DOCUMENTATION.md) for API routes and operational details.
 
+### Docker
+```bash
+docker compose up -d --build
+docker compose logs ctf-studio
+```
+
+The logs show the link to open. Commands then run inside the container, not on your computer.
+
 ## Security
 
 This app runs terminal commands on your computer, so:

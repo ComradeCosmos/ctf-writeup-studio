@@ -166,6 +166,24 @@ def test_too_many_arguments():
         check_args("nmap", ["-n"] * 10 + ["127.0.0.1"])
 
 
+@pytest.mark.parametrize("script, params", [
+    ("burp-extension", {"challenge_id": 'x"\nimport os #'}), ("burp-extension", {"competition_id": 'x"'}),
+    ("burp-extension", {"challenge_id": "x\n"}), ("burp-extension", {"api_url": 'http://a.test/"\nimport os #'}),
+    ("wireshark-pipe", {"challenge_id": 'x"; id; "'}), ("wireshark-pipe", {"competition_id": "$(id)", "shell": "bash"}),
+])
+def test_code_cannot_be_added_to_connector_scripts(client, script, params):
+    assert client.get(f"/api/v1/integrations/connectors/{script}", params=params).status_code == 422
+
+
+def test_connector_scripts_include_the_challenge(client):
+    params = {"competition_id": "COMP-1", "challenge_id": "CHAL-WEB-001"}
+    burp = client.get("/api/v1/integrations/connectors/burp-extension", params=params).text
+    compile(burp, "extension", "exec")
+    assert 'CHALLENGE_ID = "CHAL-WEB-001"' in burp
+    pipe = client.get("/api/v1/integrations/connectors/wireshark-pipe", params={**params, "shell": "bash"}).text
+    assert 'challenge_id=CHAL-WEB-001"' in pipe
+
+
 def test_token_is_random_and_kept(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "LOCAL_AGENT_TOKEN", "")
     first = access.load_token(tmp_path / "a")
