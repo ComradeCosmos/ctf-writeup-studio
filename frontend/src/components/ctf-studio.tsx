@@ -1717,7 +1717,7 @@ export function CtfStudio() {
     </div>
 
     <Dialog open={modal === "competition"} onOpenChange={(open) => !open && setModal(null)}><DialogContent className="border-border bg-card sm:max-w-md"><DialogHeader><DialogTitle>New competition</DialogTitle><DialogDescription>Keep the event and its rules together in your workspace.</DialogDescription></DialogHeader><div className="space-y-4 pt-2"><Field label="Competition name"><Input autoFocus value={newCompetition.name} onChange={(e) => setNewCompetition({ ...newCompetition, name: e.target.value })} placeholder="e.g. DefCon CTF, Cyber Apocalypse..." /></Field><Field label="Platform"><Select value={newCompetition.platform} onValueChange={(value) => setNewCompetition({ ...newCompetition, platform: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CTFd">CTFd</SelectItem><SelectItem value="Self-hosted">Self-hosted</SelectItem><SelectItem value="Other">Other</SelectItem></SelectContent></Select></Field><Field label="Dates"><Input value={newCompetition.dates} onChange={(e) => setNewCompetition({ ...newCompetition, dates: e.target.value })} placeholder="e.g. Dec 05–07, 2026" /></Field><Button onClick={saveCompetition} className="w-full"><Plus size={15} /> Create competition</Button></div></DialogContent></Dialog>
-    <Dialog open={modal === "challenge"} onOpenChange={(open) => !open && setModal(null)}><DialogContent className="border-border bg-card sm:max-w-md"><DialogHeader><DialogTitle>New challenge</DialogTitle><DialogDescription>Add a challenge to {activeCompetition.name}.</DialogDescription></DialogHeader><div className="space-y-4 pt-2"><Field label="Challenge name"><Input autoFocus value={newChallenge.name} onChange={(e) => setNewChallenge({ ...newChallenge, name: e.target.value })} placeholder="Challenge name" /></Field><Field label="Category"><Select value={newChallenge.category} onValueChange={(value) => setNewChallenge({ ...newChallenge, category: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Web", "Cryptography", "Forensics", "Reverse engineering", "Binary exploitation", "OSINT", "Steganography", "Misc", "Hardware"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></Field><Field label="Difficulty"><Select value={newChallenge.difficulty} onValueChange={(value) => setNewChallenge({ ...newChallenge, difficulty: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Easy", "Medium", "Hard"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></Field><Button onClick={saveChallenge} className="w-full"><Plus size={15} /> Create challenge</Button></div></DialogContent></Dialog>
+    <Dialog open={modal === "challenge"} onOpenChange={(open) => !open && setModal(null)}><DialogContent className="border-border bg-card sm:max-w-md"><DialogHeader><DialogTitle>New challenge</DialogTitle><DialogDescription>Add a challenge to {activeCompetition.name}.</DialogDescription></DialogHeader><div className="space-y-4 pt-2"><Field label="Challenge name"><Input autoFocus value={newChallenge.name} onChange={(e) => setNewChallenge({ ...newChallenge, name: e.target.value })} placeholder="Challenge name" /></Field><Field label="Category"><Select value={newChallenge.category} onValueChange={(value) => setNewChallenge({ ...newChallenge, category: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Web", "Cryptography", "Forensics", "Reverse engineering", "Binary exploitation", "OSINT", "Steganography", "Misc", "Hardware"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></Field><Button onClick={saveChallenge} className="w-full"><Plus size={15} /> Create challenge</Button></div></DialogContent></Dialog>
     <Dialog open={modal === "history"} onOpenChange={(open) => !open && setModal(null)}>
       <DialogContent className="border-border bg-card p-0 sm:max-w-2xl">
         <div className="border-b border-border p-5">
@@ -1931,7 +1931,7 @@ export function CtfStudio() {
               id: `doc-${Date.now()}`,
               title: `${chal.name.replace(/\s+/g, "_")}.md`,
               category: chal.category,
-              content: `## 1. Executive Summary & Target Profile\nTarget: ${chal.competition} - ${chal.name} (${chal.category})\nPoints: ${chal.points} | Difficulty: ${chal.difficulty}\nStatus: ${chal.status}\n\n## 2. Reconnaissance & Fingerprinting\nIdentified exposed authorization endpoints and cryptographic signing requirements.\n\n## 3. Vulnerability Identification\nRoot cause analysis of the ${chal.category} vulnerability vector.\n\n## 4. Exploit Mechanism & Payload Synthesis\nDeveloped reproducible proof-of-concept.\n\n## 5. Step-by-Step Execution Transcript\n\`\`\`bash\n$ # Verification steps\n\`\`\`\n\n## 6. Flag Retrieval & Cryptographic Integrity\nFlag: CTF{REDACTED_FLAG_TOKEN}\nSHA-256 Proof: \`7d1a49c24098492027b40927e109471928371904719284719284719284719284\`\n\n## 7. Remediation & Hardening\nPatched and verified.\n`
+              content: `# ${chal.name}\n\n> ${chal.competition} · ${chal.category} · ${chal.points} pts · ${chal.status}\n\n## 1. Executive Summary & Target Profile\n\nRecord the target environment, service details, and primary objective.\n\n## 2. Reconnaissance & Fingerprinting\n\nRecord initial port scans, directory fuzzing, and exposed endpoints. Link verified evidence from the Evidence Vault.\n\n## 3. Vulnerability Identification\n\nDetail the underlying root cause and affected parameters.\n\n## 4. Exploit Mechanism & Payload\n\nProvide the exploit payload or script used to achieve execution or bypass controls.\n\n## 5. Step-by-Step Execution Transcript\n\n\`\`\`bash\n# Record commands executed during reproduction\n\`\`\`\n\n## 6. Flag Retrieval & Cryptographic Integrity\n\n- **Flag**: \`CTF{REDACTED_FLAG_TOKEN}\`\n- **SHA-256 Proof**: Record hash of captured flag artifact.\n\n## 7. Remediation & Hardening\n\nDescribe how the vulnerability can be mitigated or patched.\n`
             };
             setDocuments(prev => [...prev, newDoc]);
             targetDoc = newDoc;
@@ -1993,7 +1993,7 @@ export function CtfStudio() {
           id: `doc-${Date.now()}`,
           title: `${title.replace(/\s+/g, '-').toLowerCase()}.md`,
           category: "Template",
-          content: `# ${title}\n\n> Competition · Category · Difficulty\n\n## Challenge overview\n\nDescribe the scope and supplied materials.\n\n## Reconnaissance\n\nRecord observations and cite evidence.\n\n## Analysis\n\nSeparate verified observations from hypotheses.\n\n## Solution\n\nDocument authorized challenge steps.\n\n## Key takeaways\n\n- Add a concise takeaway.\n\n## References\n\n- Add sources.\n`
+          content: `# ${title}\n\n> Competition · Category\n\n## Challenge overview\n\nDescribe the scope and supplied materials.\n\n## Reconnaissance\n\nRecord observations and cite evidence.\n\n## Analysis\n\nSeparate verified observations from hypotheses.\n\n## Solution\n\nDocument authorized challenge steps.\n\n## Key takeaways\n\n- Add a concise takeaway.\n\n## References\n\n- Add sources.\n`
         };
         setDocuments(docs => [...docs, newDoc]);
         setActiveDocId(newDoc.id);
@@ -2744,7 +2744,7 @@ function ChallengesPage({
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="bg-secondary/40 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
               <tr>
-                {["Challenge", "Category", "Difficulty", "Points", "Status", "Evidence", "Updated", ""].map((item) => (
+                {["Challenge", "Category", "Points", "Status", "Evidence", "Updated", ""].map((item) => (
                   <th key={item} className="px-4 py-3 font-normal">
                     {item}
                   </th>
@@ -2771,11 +2771,6 @@ function ChallengesPage({
                     </div>
                   </td>
                   <td className="px-4 py-3.5 text-muted-foreground">{item.category}</td>
-                  <td className="px-4 py-3.5">
-                    <Pill tone={item.difficulty === "Hard" ? "bad" : item.difficulty === "Medium" ? "warn" : "good"}>
-                      {item.difficulty}
-                    </Pill>
-                  </td>
                   <td className="px-4 py-3.5 font-mono tabular-nums">{item.points}</td>
                   <td className="px-4 py-3.5">
                     <button
@@ -2860,11 +2855,7 @@ function ChallengesPage({
 
           {activeChallenge && (
             <div className="space-y-4 pt-2 text-xs">
-              <div className="grid grid-cols-3 gap-2 border border-border/40 bg-secondary/20 p-2.5 rounded font-mono text-center">
-                <div>
-                  <p className="text-[10px] text-muted-foreground">Difficulty</p>
-                  <p className="font-semibold text-foreground mt-0.5">{activeChallenge.difficulty}</p>
-                </div>
+              <div className="grid grid-cols-2 gap-2 border border-border/40 bg-secondary/20 p-2.5 rounded font-mono text-center">
                 <div>
                   <p className="text-[10px] text-muted-foreground">Evidence Items</p>
                   <p className="font-semibold text-primary mt-0.5">{activeChallenge.evidence} artifacts</p>
