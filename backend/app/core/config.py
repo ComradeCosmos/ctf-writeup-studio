@@ -21,9 +21,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "local")
-    LOCAL_AGENT_TOKEN: str = os.getenv("LOCAL_AGENT_TOKEN", "ctf-local-agent-token-9842")
+    LOCAL_AGENT_TOKEN: str = os.getenv("LOCAL_AGENT_TOKEN", "")
     OFFLINE_MODE: bool = os.getenv("OFFLINE_MODE", "true").lower() in ("true", "1")
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "*"]
+    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Comma-separated names that may be used in the address bar
+    ALLOWED_HOSTS: str = "localhost,127.0.0.1,::1"
     
     class Config:
         env_file = ".env"

@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
 
+from app.core.access import LocalOnlyMiddleware, load_token
 from app.core.config import settings
 from app.core.database import Base, engine, SessionLocal
 from app.core.seed import populate_seed_data
@@ -37,6 +38,12 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     logger.info("Backend initialized successfully.")
+    print(
+        "\nOpen this link once to allow this browser to run commands:"
+        f"\n  http://localhost:8000/#token={load_token()}"
+        "\nWith the Vite dev server, use port 5173 instead. Keep the link private.\n",
+        flush=True,
+    )
     yield
     logger.info("CTF Writeup Studio backend shutting down.")
 
@@ -50,11 +57,12 @@ app = FastAPI(
 # CORS setup
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.CORS_ORIGINS,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+# Added last so that it runs first
+app.add_middleware(LocalOnlyMiddleware)
 
 # Register API Routers
 api_prefix = settings.API_V1_PREFIX
@@ -129,8 +137,8 @@ if FRONTEND_DIST.exists() and (FRONTEND_DIST / "index.html").exists():
         ):
             raise HTTPException(status_code=404, detail="API endpoint not found")
         
-        target = FRONTEND_DIST / full_path
-        if target.is_file():
+        target = (FRONTEND_DIST / full_path).resolve()
+        if target.is_relative_to(FRONTEND_DIST) and target.is_file():
             return FileResponse(str(target))
         return FileResponse(str(FRONTEND_DIST / "index.html"))
 else:
@@ -145,4 +153,4 @@ else:
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True)
