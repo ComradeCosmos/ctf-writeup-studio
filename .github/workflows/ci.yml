@@ -35,3 +35,6 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app
+      # The page server tests are skipped if there is no frontend build
+      - run: mkdir -p ../frontend/dist && echo "<html></html>" > ../frontend/dist/index.html
+      - run: python -m pytest -q
