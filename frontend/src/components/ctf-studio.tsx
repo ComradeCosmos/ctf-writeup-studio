@@ -5770,7 +5770,7 @@ function IntegrationsPage({
     setPinging(true);
     const start = performance.now();
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/v1/sessions/environments");
+      const res = await fetch("/api/v1/sessions/environments");
       const elapsed = Math.round(performance.now() - start);
       if (res.ok) {
         setDaemonPing({ status: "Active", ms: elapsed });
@@ -5805,7 +5805,7 @@ function IntegrationsPage({
     } catch (err: any) {
       toast.dismiss(toastId);
       setPsDiagnostic({ running: false, result: "Diagnostics failed" });
-      toast.error("PowerShell diagnostics failed: Ensure backend daemon is running.");
+      toast.error(`PowerShell diagnostics failed: ${err?.message || "check that the backend is running"}`);
     }
   };
 
@@ -6129,7 +6129,7 @@ function IntegrationsPage({
                   <p className="text-[10px] text-muted-foreground truncate">{tool.integration_mode}</p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {tool.installed && ["tshark", "nmap", "curl", "python"].includes(tool.id) && (
+                  {tool.installed && ["tshark", "nmap", "curl"].includes(tool.id) && (
                     <Button
                       variant="ghost"
                       size="sm"

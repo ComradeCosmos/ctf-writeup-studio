@@ -1,5 +1,28 @@
 const API_BASE = '/api/v1';
 
+// The server prints a link ending in #token=... at startup. Keep the token and
+// remove it from the address bar.
+const TOKEN_KEY = 'ctf-studio-access-token';
+function saveTokenFromLink() {
+  const token = window.location.hash.match(/^#token=([\w-]+)$/)?.[1];
+  if (!token) return;
+  localStorage.setItem(TOKEN_KEY, token);
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+saveTokenFromLink();
+window.addEventListener('hashchange', saveTokenFromLink);
+
+async function fetchWithToken(url: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${localStorage.getItem(TOKEN_KEY) ?? ''}`);
+  const res = await fetch(url, { ...init, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err.detail === 'string' ? err.detail : `Request failed (${res.status})`);
+  }
+  return res;
+}
+
 export interface Competition {
   id: string;
   name: string;
@@ -183,7 +206,7 @@ export const api = {
     auto_save_evidence?: boolean;
     user_note?: string;
   }) => {
-    const res = await fetch(`${API_BASE}/sessions/run-local`, {
+    const res = await fetchWithToken(`${API_BASE}/sessions/run-local`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -416,7 +439,7 @@ export const api = {
     return res.json();
   },
   getRealShellHistory: async (limit: number = 50) => {
-    const res = await fetch(`${API_BASE}/sessions/real-shell-history?limit=${limit}`);
+    const res = await fetchWithToken(`${API_BASE}/sessions/real-shell-history?limit=${limit}`);
     return res.json();
   },
 
@@ -508,15 +531,11 @@ export const api = {
     challenge_id?: string;
     save_to_vault?: boolean;
   }) => {
-    const res = await fetch(`${API_BASE}/integrations/run-tool`, {
+    const res = await fetchWithToken(`${API_BASE}/integrations/run-tool`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to run tool');
-    }
     return res.json();
   }
 };

@@ -6,10 +6,13 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.access import require_token
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.challenge import Challenge
 from app.models.competition import Competition
 from app.services.evidence_vault import EvidenceVaultService
+from app.services.tool_policy import ToolArgsError, check_args
 from app.services.tool_parsers import (
     detect_installed_tools,
     format_burp_pair_markdown,
@@ -397,19 +400,22 @@ class QuickRunToolRequest(BaseModel):
     save_to_vault: bool = True
 
 
-@router.post("/run-tool")
+@router.post("/run-tool", dependencies=[Depends(require_token)])
 def run_integrated_tool(payload: QuickRunToolRequest, db: Session = Depends(get_db)):
-    """Executes an installed host security tool (tshark, nmap, curl, python) and seals output in Evidence Vault."""
+    """Runs nmap, curl or tshark with a short list of safe options and seals output in Evidence Vault."""
+    if not settings.ENABLE_TOOL_RUNNER:
+        raise HTTPException(status_code=403, detail="The tool runner is off. Set ENABLE_TOOL_RUNNER=true to use it.")
+    try:
+        args = check_args(payload.tool_id, payload.args)
+    except ToolArgsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
     tools = {t["id"]: t for t in detect_installed_tools()}
     spec = tools.get(payload.tool_id)
     if not spec or not spec.get("installed") or not spec.get("path"):
         raise HTTPException(status_code=404, detail=f"Tool '{payload.tool_id}' is not installed on this host.")
 
-    allowed = {"tshark", "nmap", "curl", "python"}
-    if payload.tool_id not in allowed:
-        raise HTTPException(status_code=400, detail=f"Direct CLI execution is only enabled for {sorted(allowed)}.")
-
-    cmd = [spec["path"]] + [str(a) for a in payload.args[:10]]
+    cmd = [spec["path"]] + args
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
         stdout = proc.stdout or ""
