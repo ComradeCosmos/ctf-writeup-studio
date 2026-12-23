@@ -17,7 +17,7 @@ import requests
 import json
 
 class LocalTerminalAgent:
-    def __init__(self, api_url: str = "http://127.0.0.1:8000/api/v1", token: str = "ctf-local-agent-token-9842"):
+    def __init__(self, api_url: str = "http://127.0.0.1:8000/api/v1", token: str = ""):
         self.api_url = api_url.rstrip("/")
         self.token = token
         self.headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}

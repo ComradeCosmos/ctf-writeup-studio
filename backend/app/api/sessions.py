@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.access import require_token
 from app.core.database import get_db
 from app.models.session import Session as CTFSession, TerminalCommand, TimelineEvent
 from app.services.session_recorder import SessionRecorderService
@@ -105,7 +106,7 @@ def get_available_environments(refresh: bool = False):
     """
     return LocalRunnerService.detect_environments(force_refresh=refresh)
 
-@router.post("/run-local")
+@router.post("/run-local", dependencies=[Depends(require_token)])
 def execute_local_command(payload: LocalExecutionRequest, db: Session = Depends(get_db)):
     """
     Executes a real terminal command locally on localhost in the requested shell (PowerShell, WSL),
@@ -298,7 +299,7 @@ def search_atuin_history(
         limit=limit
     )
 
-@router.get("/real-shell-history")
+@router.get("/real-shell-history", dependencies=[Depends(require_token)])
 def get_real_shell_history(limit: int = 50):
     """Retrieves actual real command history from the user's host PowerShell history file."""
     return LocalRunnerService.get_real_host_history(limit=limit)
